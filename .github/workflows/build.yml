@@ -1,0 +1,44 @@
+# Cópia de .github/workflows/build.yml do repositório PÚBLICO Contaif3r/briski-tones-releases.
+# (Editar aqui não muda nada lá; tools/release_mac.ps1 -SyncWorkflow envia esta cópia.)
+#
+# Gera o instalador do BRISKI TONES para Mac Intel a partir do código do repositório privado
+# Contaif3r/briski-tones. Roda no repositório público porque o GitHub Actions é gratuito lá,
+# inclusive nas máquinas Mac.
+# - O código é baixado com uma deploy key SÓ DE LEITURA (segredo BRISKI_TONES_DEPLOY_KEY); ele não
+#   é publicado aqui, só os instaladores.
+# - Só roda quando alguém com acesso de escrita dispara (workflow_dispatch); pull requests de
+#   terceiros não rodam este workflow nem veem os segredos.
+# - Disparado por tools/release_mac.ps1 no briski-tones.
+name: Build
+run-name: Build ${{ inputs.ref }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit (ou branch) do briski-tones
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  mac-intel:
+    # Máquina Apple Silicon compilando para x86_64; os testes x86_64 rodam no Rosetta 2.
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Contaif3r/briski-tones
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.BRISKI_TONES_DEPLOY_KEY }}
+          persist-credentials: false
+      - run: git clone --depth 1 --branch 9.0.4 https://github.com/juce-framework/JUCE.git third_party/JUCE
+      - run: brew install ninja
+      - run: bash tools/ci/mac_build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: briski-tones-mac-intel
+          path: dist/*.pkg
+          if-no-files-found: error
